@@ -1,0 +1,28 @@
+import assert from 'node:assert';
+import { Game, DT, W, WIN } from './game.js';
+
+const play = (a, b, maxSeconds = 1200) => {
+  const g = new Game(a, b);
+  let t = 0, nudges = 0;
+  while (g.phase !== 'over' && t < maxSeconds) {
+    g.step(); t += DT;
+    const { x, y } = g.ball;
+    assert(Number.isFinite(x + y) && x >= 0 && x <= W && y <= 0, `pallo karkasi ${x},${y}`);
+    for (const p of g.players) assert(Number.isFinite(p.x + p.y) && p.y <= 0);
+    nudges += g.events.filter((e) => e.type === 'nudge').length;
+    g.events.length = 0;
+  }
+  return { t, nudges, done: g.phase === 'over', winner: g.winner, score: g.score };
+};
+
+for (const [a, b] of [['normal', 'normal'], ['hard', 'hard'], ['hard', 'easy'], ['easy', 'hard'], ['normal', 'easy'], ['hard', 'normal']]) {
+  const r = Array.from({ length: 30 }, () => play(a, b));
+  const avg = (f) => (r.reduce((s, x) => s + f(x), 0) / r.length).toFixed(1);
+  console.log(a, 'vs', b, '| kesto', avg((x) => x.t), 's | vasen voitti', r.filter((x) => x.winner === 0).length, '/ 30 | maalit', avg((x) => x.score[0]), '-', avg((x) => x.score[1]), '| tönäisyt', avg((x) => x.nudges));
+  assert(r.every((x) => x.done && Math.max(...x.score) === WIN), 'ottelu ei päättynyt');
+}
+
+const idle = new Game(null, 'normal');
+for (let t = 0; t < 600 && idle.phase !== 'over'; t += DT) idle.step();
+assert.equal(idle.winner, 1, 'tekoäly ei voita paikallaan olevaa');
+console.log('ok');

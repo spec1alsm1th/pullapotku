@@ -1,0 +1,55 @@
+:root { --night:#14213d; --ink:#0d1730; --snow:#eef4ff; --cloth:#1f6f6b; --berry:#e5264b; --crust:#f0ad57;
+  font-family: ui-rounded, "Arial Rounded MT Bold", "Nunito", "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--night); color: var(--snow);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+canvas { position: fixed; top: 0; left: 0; display: block; touch-action: none; }
+button { font: inherit; font-weight: 700; color: var(--snow); background: #2b3d66; border: 0; border-radius: 14px;
+  min-height: 48px; padding: 10px 18px; cursor: pointer; }
+button:hover { background: #38508a; }
+button.main { background: var(--berry); }
+button.main:hover { background: #f5486a; }
+button:focus-visible { outline: 3px solid var(--crust); outline-offset: 3px; }
+
+#hud { position: fixed; inset: 0 0 auto; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); pointer-events: none; }
+.score { display: flex; justify-content: center; align-items: center; gap: 14px; font-size: clamp(30px, 6vw, 52px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.score i { width: 14px; height: 14px; border-radius: 50%; background: var(--berry); }
+#s0 { color: var(--crust); } #s1 { color: #ff9dbb; }
+.tools { position: absolute; right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); display: flex; gap: 8px; }
+.tools button { pointer-events: auto; min-height: 44px; padding: 8px 12px; font-size: 14px; background: #2b3d66cc; }
+
+#shout { position: fixed; left: 0; right: 0; top: 24%; text-align: center; font-size: clamp(44px, 11vw, 120px); font-weight: 900;
+  text-shadow: 0 5px 0 var(--ink); pointer-events: none; opacity: 0; transform: scale(.6); transition: opacity .15s, transform .25s cubic-bezier(.2,1.8,.5,1); }
+#shout.on { opacity: 1; transform: none; }
+
+#menu { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 16px); overflow: auto;
+  padding: 24px; border-radius: 26px; background: #0d1730e8; text-align: center; }
+h1 { font-size: clamp(38px, 10vw, 60px); line-height: 1; letter-spacing: -.03em; color: var(--crust); }
+#sub { margin: 8px 0 18px; font-size: 17px; }
+#start, #paused { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#start button, #paused button { padding-inline: 6px; }
+.wide { grid-column: 1 / -1; }
+dl { margin-top: 18px; display: grid; gap: 8px; font-size: 14px; }
+dl div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+dt { font-weight: 800; color: var(--crust); } dl div + div dt { color: #ff9dbb; }
+kbd { display: inline-block; min-width: 24px; padding: 2px 6px; margin: 0 2px 0 6px; border-radius: 6px; background: #2b3d66; font: inherit; font-weight: 700; text-align: center; }
+kbd + kbd { margin-left: 0; }
+.tip { margin-top: 16px; font-size: 14px; line-height: 1.45; color: #b9c8e8; }
+
+#pad { position: fixed; inset: auto 0 0; display: flex; justify-content: space-between; align-items: center; height: var(--pad, 190px);
+  padding: 0 max(14px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(14px, env(safe-area-inset-left)); touch-action: none; }
+#pad div { display: flex; gap: 10px; }
+#pad b { display: grid; place-items: center; width: var(--key, 80px); height: var(--key, 80px); border-radius: 24px; background: #0d1730b0; border: 2px solid #eef4ff55; font-size: 15px; touch-action: none; }
+#pad b[data-k=left], #pad b[data-k=right] { font-size: 24px; }
+#pad b[data-k=jump] { background: #e5264bd0; }
+#pad b.on { background: var(--snow); color: var(--ink); }
+#pad b.wait { opacity: .4; }
+body.touch .keys { display: none; }
+body.playing #menu { display: none; }
+@media (max-height: 430px) {
+  #menu { padding: 14px 20px; width: min(600px, calc(100% - 24px)); }
+  h1 { font-size: 34px; } #sub { margin: 4px 0 10px; } .tip { margin-top: 10px; } dl { margin-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { #shout { transition: none; } }
+@media (max-width: 560px) { .score { justify-content: flex-start; min-height: 44px; padding-left: 6px; font-size: 38px; } }

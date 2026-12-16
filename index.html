@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pullapotku</title>
+<meta name="description" content="Kaksi pullaa, yksi karpalo ja kaksi kahvimukia. Selaimessa pelattava pöytäfutis.">
+<meta name="theme-color" content="#14213d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pullapotku">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" aria-label="Pelikenttä"></canvas>
+
+<header id="hud" hidden>
+  <div class="score" aria-live="polite"><span id="s0">0</span><i></i><span id="s1">0</span></div>
+  <div class="tools">
+    <button id="mute" type="button"></button>
+    <button id="pause" type="button">Tauko</button>
+  </div>
+</header>
+
+<p id="shout" aria-live="assertive"></p>
+
+<main id="menu">
+  <h1 id="title">Pullapotku</h1>
+  <p id="sub">Karpalo mukiin. Viisi maalia voittaa.</p>
+  <div id="start">
+    <button type="button" data-level="easy">Helppo</button>
+    <button type="button" data-level="normal" class="main">Tavallinen</button>
+    <button type="button" data-level="hard">Vaikea</button>
+    <button type="button" data-level="two" class="wide keys">Kaksinpeli samalla näppäimistöllä</button>
+  </div>
+  <div id="paused" hidden>
+    <button type="button" id="resume" class="main">Jatka</button>
+    <button type="button" id="again">Uusi ottelu</button>
+    <button type="button" id="quit">Valikkoon</button>
+  </div>
+  <dl class="keys">
+    <div><dt>Kaneli</dt><dd><kbd>A</kbd><kbd>D</kbd> liiku <kbd>W</kbd> hyppää <kbd>S</kbd> kohoa</dd></div>
+    <div><dt>Vadelma</dt><dd><kbd>←</kbd><kbd>→</kbd> liiku <kbd>↑</kbd> hyppää <kbd>↓</kbd> kohoa</dd></div>
+  </dl>
+  <p class="tip">Kohoaminen paisuttaa pullan hetkeksi ja antaa potkuun voimaa. Älä jää omaan mukiisi, siellä on kuumaa kahvia.</p>
+</main>
+
+<div id="pad" hidden>
+  <div><b data-k="left">◀</b><b data-k="right">▶</b></div>
+  <div><b data-k="swell">Kohoa</b><b data-k="jump">Hyppää</b></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
