@@ -1,22 +1,23 @@
 // Pelin simulaatio ilman piirtoa. Lattia on y = 0 ja ylöspäin on negatiivinen.
-export const W = 1000, CEIL = -700, BALL_R = 17, BASE_R = 50, BIG_R = 74;
-export const MUG_W = 80, MUG_H = 138, MUG_TILT = 24, WIN = 5, HOT_TIME = 2.5;
-export const SWELL_TIME = 1.1, SWELL_COOLDOWN = 5;
+export const W = 1000, CEIL = -700, BALL_R = 17, BASE_R = 50;
+export const MUG_W = 80, MUG_H = 138, MUG_TILT = 12, WIN = 5, HOT_TIME = 2.5;
+// Napattu pallo kulkee pullan kaarta pitkin. Kulma 0 = oikea reuna, PI = vasen reuna.
+const HOLD_R = BASE_R + BALL_R, HOLD_MIN = Math.asin(BALL_R / HOLD_R), ROLL = 1.5;
 export const DT = 1 / 120;
 
 export const LEVELS = {
-  easy:   { speed: 0.66, think: 0.30, error: 75, jump: 0.45, swell: 0 },
-  normal: { speed: 0.86, think: 0.15, error: 34, jump: 0.8,  swell: 0.35 },
-  hard:   { speed: 1.0,  think: 0.05, error: 8,  jump: 1,    swell: 0.9 },
+  easy:   { speed: 0.66, think: 0.30, error: 75, jump: 0.45, grab: 0.1 },
+  normal: { speed: 0.86, think: 0.15, error: 34, jump: 0.8,  grab: 0.5 },
+  hard:   { speed: 1.0,  think: 0.05, error: 8,  jump: 1,    grab: 0.95 },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const noInput = () => ({ left: false, right: false, jump: false, swell: false });
+const noInput = () => ({ left: false, right: false, jump: false, grab: false });
 
 function newPlayer(side) {
-  return { side, x: side ? 730 : 270, y: 0, vx: 0, vy: 0, r: BASE_R, dr: 0,
-    swell: 0, cool: 0, hot: 0, stun: 0, squash: 0, input: noInput(),
-    ai: null, think: 0, noise: 0, dice: 1, dice2: 1 };
+  return { side, x: side ? 730 : 270, y: 0, vx: 0, vy: 0, r: BASE_R,
+    slip: 0, hot: 0, stun: 0, squash: 0, input: noInput(),
+    ai: null, think: 0, noise: 0, held: 0 };
 }
 
 export class Game {
@@ -38,7 +39,7 @@ export class Game {
       Object.assign(p, newPlayer(p.side), { ai: p.ai, input: p.input });
     }
     // Maalin päästänyt saa pallon hieman omalle puolelleen.
-    this.ball = { x: side ? 560 : 440, y: -300, vx: 0, vy: 0, rot: 0 };
+    this.ball = { x: side ? 560 : 440, y: -300, vx: 0, vy: 0, rot: 0, holder: null, angle: 0, spin: 0 };
     this.phase = 'ready';
     this.timer = 0.8;
     this.still = 0;
@@ -83,20 +84,14 @@ export class Game {
     }
     p.squash *= Math.exp(-9 * dt);
 
-    p.cool = Math.max(0, p.cool - dt);
-    if (i.swell && !p.cool && !p.stun) {
-      p.swell = SWELL_TIME; p.cool = SWELL_COOLDOWN; this.emit('swell', { x: p.x, y: p.y });
-    }
-    p.swell = Math.max(0, p.swell - dt);
-    const old = p.r, goal = p.swell > 0 ? BIG_R : BASE_R;
-    p.r += (goal - p.r) * (1 - Math.exp(-(p.swell > 0 ? 22 : 7) * dt));
-    p.dr = (p.r - old) / dt;
+    p.slip = Math.max(0, p.slip - dt);
     p.x = clamp(p.x, p.r * 0.8, W - p.r * 0.8);
 
     // Omassa mukissa ei voi asua: kahvi polttaa ja pulla lentää ulos.
     const inMug = p.side ? p.x > W - MUG_W - 22 : p.x < MUG_W + 22;
     p.hot = inMug ? p.hot + dt : Math.max(0, p.hot - dt * 2);
     if (p.hot > HOT_TIME) {
+      if (this.ball.holder === p) this.release();
       p.hot = 0; p.stun = 0.45; p.vx = p.side ? -620 : 620; p.vy = -620;
       this.emit('hot', { x: p.x });
     }
@@ -114,13 +109,14 @@ export class Game {
 
   moveBall(dt) {
     const b = this.ball;
+    if (b.holder) { this.carryBall(dt); return; }
     b.vy += 1150 * dt;
     b.vx *= 1 - 0.12 * dt;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.rot += (b.vx / BALL_R) * dt * 0.7;
     for (let k = 0; k < 3; k++) {
-      for (const p of this.players) this.hitPlayer(p);
+      for (const p of this.players) { this.hitPlayer(p); if (b.holder) return; }
       this.hitRim(0, 1);
       this.hitRim(W, -1);
       this.hitWalls(dt);
@@ -131,6 +127,38 @@ export class Game {
     // Varmistus: jos pallo jumittaa, pöytää tönäistään.
     this.still = sp < 25 ? this.still + dt : 0;
     if (this.still > 5) { this.still = 0; b.vy = -620; b.vx = b.x < W / 2 ? 170 : -170; this.emit('nudge'); }
+  }
+
+  carryBall(dt) {
+    const b = this.ball, p = b.holder, other = this.players[1 - p.side];
+    if (!p.input.grab || p.stun) { this.release(); return; }
+    // Pallo jää liikkeestä jälkeen: oikealle juostessa se vierii kaarta vasemmalle.
+    b.spin += ((p.vx * ROLL) / HOLD_R - b.spin) * (1 - Math.exp(-14 * dt));
+    // Seinän vieressä pallo ei mahdu pullan ja seinän väliin.
+    const lo = p.x + HOLD_R > W - BALL_R ? Math.acos(clamp((W - BALL_R - p.x) / HOLD_R, -1, 1)) : 0;
+    const hi = p.x - HOLD_R < BALL_R ? Math.acos(clamp((BALL_R - p.x) / HOLD_R, -1, 1)) : Math.PI;
+    const a = clamp(b.angle + b.spin * dt, Math.max(HOLD_MIN, lo), Math.min(Math.PI - HOLD_MIN, hi));
+    b.spin = (a - b.angle) / dt;
+    b.angle = a;
+    b.x = p.x + Math.cos(a) * HOLD_R;
+    b.y = p.y - Math.sin(a) * HOLD_R;
+    b.rot -= b.spin * dt * 2;
+    const along = clamp(b.spin, -9, 9) * HOLD_R;
+    b.vx = p.vx - Math.sin(a) * along;
+    b.vy = p.vy - Math.cos(a) * along;
+    this.still = 0;
+    // Vastustajan tai mukin osuma irrottaa pallon.
+    const near = Math.hypot(b.x - other.x, b.y - other.y) < other.r + BALL_R && b.y <= other.y;
+    if (near) { this.release(0.35); this.hitPlayer(other); return; }
+    if (this.hitRim(0, 1) || this.hitRim(W, -1)) this.release(0.2);
+  }
+
+  release(slip = 0.12) {
+    const b = this.ball;
+    if (!b.holder) return;
+    b.holder.slip = slip;
+    b.holder = null;
+    this.emit('release', { x: b.x, y: b.y });
   }
 
   hitWalls(dt) {
@@ -163,10 +191,14 @@ export class Game {
         return;
       }
     }
+    if (p.input.grab && !p.slip && !p.stun && !b.holder && dy <= 0 && depth > -4 && this.phase === 'play') {
+      b.holder = p; b.angle = Math.atan2(-dy, dx); b.spin = 0; p.held = 0;
+      this.emit('grab', { x: b.x, y: b.y, side: p.side });
+      return;
+    }
     if (depth <= 0) return;
     b.x += nx * depth; b.y += ny * depth;
-    const grow = Math.max(0, p.dr) * 0.9;
-    const rel = (b.vx - p.vx) * nx + (b.vy - p.vy) * ny - grow;
+    const rel = (b.vx - p.vx) * nx + (b.vy - p.vy) * ny;
     if (rel < 0) {
       b.vx -= 1.62 * rel * nx; b.vy -= 1.62 * rel * ny;
       if (rel < -140) this.emit('hit', { v: -rel, x: b.x - nx * BALL_R, y: b.y - ny * BALL_R, side: p.side });
@@ -179,13 +211,14 @@ export class Game {
     const t = clamp(((b.x - ax) * ex + (b.y - ay) * ey) / (ex * ex + ey * ey), 0, 1);
     const dx = b.x - ax - ex * t, dy = b.y - ay - ey * t, d = Math.hypot(dx, dy) || 0.001;
     const depth = BALL_R + 6 - d;
-    if (depth <= 0) return;
+    if (depth <= 0) return false;
     const nx = dx / d, ny = dy / d, rel = b.vx * nx + b.vy * ny;
     b.x += nx * depth; b.y += ny * depth;
     if (rel < 0) {
       b.vx -= 1.6 * rel * nx; b.vy -= 1.6 * rel * ny;
       if (rel < -120) this.emit('clink', { v: -rel });
     }
+    return true;
   }
 
   checkGoal() {
@@ -193,6 +226,7 @@ export class Game {
     if (b.y < -MUG_H) return;
     const scorer = b.x < MUG_W - BALL_R ? 1 : b.x > W - MUG_W + BALL_R ? 0 : -1;
     if (scorer < 0) return;
+    this.release();
     this.score[scorer]++;
     this.lastScorer = scorer;
     this.phase = 'goal';
@@ -210,6 +244,16 @@ export class Game {
     if (Math.random() < 0.15) p.noise = (Math.random() * 2 - 1) * L.error;
     const flip = !p.side, b = this.ball, mx = (x) => (flip ? W - x : x);
     const me = mx(p.x), bx = mx(b.x), bvx = flip ? -b.vx : b.vx;
+
+    if (b.holder === p) {
+      // Vedä pallo ensin pois oman maalin luota, sitten pyöräytä se pullan yli eteen.
+      p.held += p.think;
+      const i = noInput(), front = bx < me - 22;
+      i.grab = !front && p.held < 2.2;
+      if (i.grab) i[(me <= 790) !== flip ? 'right' : 'left'] = true;
+      p.input = i;
+      return;
+    }
 
     const h = Math.max(0, -b.y - 70);
     const t = clamp((b.vy + Math.sqrt(b.vy * b.vy + 2300 * h)) / 1150, 0, 1.1);
@@ -230,8 +274,8 @@ export class Game {
     const dice = Math.random();
     if (near < 12 && near > -125 && high > 62 && high < 215 && dice < L.jump) i.jump = true;
     if (behind && near < 95 && high < 60 && dice < L.jump) i.jump = true;
-    if (near < 0 && near > -90 && high < 110 && Math.random() < L.swell * 0.3) i.swell = true;
-    if (bx > 840 && bvx > 120 && Math.abs(near) < 120 && Math.random() < L.swell) i.swell = true;
+    // Nappaa, kun pallo on karkaamassa selän taakse omaan maaliin.
+    if (bx > 690 && near > -30 && Math.abs(near) < 110 && high < 130 && Math.random() < L.grab) i.grab = true;
     p.input = i;
   }
 }

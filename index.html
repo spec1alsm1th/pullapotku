@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="Pullapotku">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <canvas id="c" aria-label="Pelikenttä"></canvas>
@@ -41,16 +41,16 @@
     <button type="button" id="quit">Valikkoon</button>
   </div>
   <dl class="keys">
-    <div><dt>Kaneli</dt><dd><kbd>A</kbd><kbd>D</kbd> liiku <kbd>W</kbd> hyppää <kbd>S</kbd> kohoa</dd></div>
-    <div><dt>Vadelma</dt><dd><kbd>←</kbd><kbd>→</kbd> liiku <kbd>↑</kbd> hyppää <kbd>↓</kbd> kohoa</dd></div>
+    <div><dt>Kaneli</dt><dd><kbd>A</kbd><kbd>D</kbd> liiku <kbd>W</kbd> hyppää <kbd>S</kbd> nappaa</dd></div>
+    <div><dt>Vadelma</dt><dd><kbd>←</kbd><kbd>→</kbd> liiku <kbd>↑</kbd> hyppää <kbd>↓</kbd> nappaa</dd></div>
   </dl>
-  <p class="tip">Kohoaminen paisuttaa pullan hetkeksi ja antaa potkuun voimaa. Älä jää omaan mukiisi, siellä on kuumaa kahvia.</p>
+  <p class="tip">Pidä Nappaa pohjassa, niin pallo tarttuu pullaan ja vierii sen kaarta pitkin, kun liikut. Päästä irti, niin se lentää. Älä jää omaan mukiisi, siellä on kuumaa kahvia.</p>
 </main>
 
 <div id="pad" hidden>
   <div><b data-k="left">◀</b><b data-k="right">▶</b></div>
-  <div><b data-k="swell">Kohoa</b><b data-k="jump">Hyppää</b></div>
+  <div><b data-k="grab">Nappaa</b><b data-k="jump">Hyppää</b></div>
 </div>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=2"></script>
 </body>
 </html>

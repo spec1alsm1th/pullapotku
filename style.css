@@ -44,7 +44,6 @@ kbd + kbd { margin-left: 0; }
 #pad b[data-k=left], #pad b[data-k=right] { font-size: 24px; }
 #pad b[data-k=jump] { background: #e5264bd0; }
 #pad b.on { background: var(--snow); color: var(--ink); }
-#pad b.wait { opacity: .4; }
 body.touch .keys { display: none; }
 body.playing #menu { display: none; }
 @media (max-height: 430px) {

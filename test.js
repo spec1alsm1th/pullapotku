@@ -25,4 +25,22 @@ for (const [a, b] of [['normal', 'normal'], ['hard', 'hard'], ['hard', 'easy'], 
 const idle = new Game(null, 'normal');
 for (let t = 0; t < 600 && idle.phase !== 'over'; t += DT) idle.step();
 assert.equal(idle.winner, 1, 'tekoäly ei voita paikallaan olevaa');
+
+// Nappaus: pallo pelastuu oman maaliviivan tuntumasta ja vierii kaaren yli suunnan vaihtuessa.
+{
+  const g = new Game(null, null), p = g.players[0], b = g.ball;
+  const run = (s, input) => { p.input = { left: false, right: false, jump: false, grab: false, ...input }; for (let t = 0; t < s; t += DT) g.step(); };
+  g.phase = 'play'; g.players[1].x = 950;
+  p.x = 140; Object.assign(b, { x: 80, y: -17, vx: -60, vy: 0 });
+  run(0.05, { grab: true });
+  assert.equal(b.holder, p, 'pallo ei tarttunut');
+  run(0.9, { grab: true, right: true });
+  assert(g.phase === 'play' && b.x > 250 && b.x < p.x, 'pallo ei seurannut pois maalilta');
+  run(0.1, { grab: true, jump: true });
+  assert(b.holder === p && b.y < -60, 'pallo ei pysynyt hypyssä');
+  run(0.75, { grab: true, left: true });
+  assert(b.x > p.x, 'pallo ei vierinyt kaaren yli');
+  run(0.05, {});
+  assert.equal(b.holder, null, 'pallo ei irronnut');
+}
 console.log('ok');
