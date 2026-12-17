@@ -43,4 +43,29 @@ assert.equal(idle.winner, 1, 'tekoäly ei voita paikallaan olevaa');
   run(0.05, {});
   assert.equal(b.holder, null, 'pallo ei irronnut');
 }
+
+// Pallon päälle hyppääminen: pulla laskeutuu yhtä nopeasti kuin ilman palloa ja pallo päätyy sen päälle.
+{
+  const land = (ballX, grab) => {
+    const g = new Game(null, null), p = g.players[0], b = g.ball;
+    g.phase = 'play'; g.players[1].x = 900;
+    Object.assign(p, { x: 400, y: -150, vy: 0 }); Object.assign(b, { x: ballX, y: -17, vx: 0, vy: 0 });
+    p.input.grab = grab;
+    let t = 0, popped = false;
+    const step = () => { g.step(); t += DT; popped ||= g.events.some((e) => e.type === 'pop'); };
+    while (p.y < 0 && t < 3) step();
+    const down = t;
+    while (!popped && t < 3) step();
+    const above = b.y < p.y - 40;
+    for (let k = 0; k < 60; k++) { step(); assert.equal(p.y, 0, 'pulla irtosi maasta'); }
+    return { down, popped, above, held: b.holder === p };
+  };
+  const free = land(700, false).down;
+  for (let x = 355; x <= 445; x += 5) {
+    const r = land(x, false);
+    assert.equal(r.down, free, `pallo hidasti laskeutumista (x ${x})`);
+    assert(r.popped && r.above, `pallo ei noussut päälle (x ${x})`);
+    assert(land(x, true).held, `pallo ei tarttunut pullan päälle (x ${x})`);
+  }
+}
 console.log('ok');

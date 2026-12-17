@@ -39,7 +39,7 @@ export class Game {
       Object.assign(p, newPlayer(p.side), { ai: p.ai, input: p.input });
     }
     // Maalin päästänyt saa pallon hieman omalle puolelleen.
-    this.ball = { x: side ? 560 : 440, y: -300, vx: 0, vy: 0, rot: 0, holder: null, angle: 0, spin: 0 };
+    this.ball = { x: side ? 560 : 440, y: -300, vx: 0, vy: 0, rot: 0, holder: null, angle: 0, spin: 0, under: null };
     this.phase = 'ready';
     this.timer = 0.8;
     this.still = 0;
@@ -110,13 +110,14 @@ export class Game {
   moveBall(dt) {
     const b = this.ball;
     if (b.holder) { this.carryBall(dt); return; }
+    if (b.under) { this.slipThrough(dt); return; }
     b.vy += 1150 * dt;
     b.vx *= 1 - 0.12 * dt;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.rot += (b.vx / BALL_R) * dt * 0.7;
     for (let k = 0; k < 3; k++) {
-      for (const p of this.players) { this.hitPlayer(p); if (b.holder) return; }
+      for (const p of this.players) { this.hitPlayer(p); if (b.holder || b.under) return; }
       this.hitRim(0, 1);
       this.hitRim(W, -1);
       this.hitWalls(dt);
@@ -153,6 +154,21 @@ export class Game {
     if (this.hitRim(0, 1) || this.hitRim(W, -1)) this.release(0.2);
   }
 
+  slipThrough(dt) {
+    const b = this.ball, p = b.under;
+    let dx = clamp(b.x - p.x, -p.r, p.r) * (1 - 5 * dt);
+    dx = clamp(p.x + dx, BALL_R, W - BALL_R) - p.x;
+    const top = p.y - Math.sqrt(HOLD_R * HOLD_R - dx * dx);
+    b.x = p.x + dx;
+    b.y = Math.max(top, Math.min(b.y, p.y - BALL_R) - 1100 * dt);
+    b.vx = p.vx; b.vy = p.vy;
+    if (b.y > top) return;
+    b.under = null;
+    b.vx = p.vx * 0.6 + dx * 1.5;
+    b.vy = Math.min(0, p.vy) - 190;
+    this.emit('pop', { x: b.x, y: b.y });
+  }
+
   release(slip = 0.12) {
     const b = this.ball;
     if (!b.holder) return;
@@ -184,10 +200,9 @@ export class Game {
     } else {
       const cx = clamp(dx, -p.r, p.r), d = Math.hypot(dx - cx, dy) || 0.001;
       depth = BALL_R - d; nx = (dx - cx) / d; ny = dy / d;
-      if (depth > 0 && b.y >= -BALL_R - 1 && Math.abs(dx) < p.r) {
-        // Karpalo jäi pullan alle: pulla ponnahtaa ja pallo luiskahtaa sivulle.
-        p.y = Math.min(p.y, -2 * BALL_R - 1); p.vy = -260;
-        b.vx = (dx >= 0 ? 1 : -1) * 420;
+      // Pallon päälle laskeutuva pulla ei pysähdy, vaan pallo pujahtaa sen läpi päälle.
+      if (depth > 0 && Math.abs(dx) < p.r && (p.vy > 0 || p.y >= 0 || b.y >= -BALL_R - 1)) {
+        b.under = p;
         return;
       }
     }

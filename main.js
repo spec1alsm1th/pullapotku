@@ -1,4 +1,4 @@
-import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME } from './game.js?v=2';
+import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME } from './game.js?v=3';
 
 const SIDE = 100, FULL = W + SIDE * 2; // kentän ulkopuolella näkyvät mukien pohjat
 const $ = (id) => document.getElementById(id);
@@ -136,6 +136,7 @@ function handle(e) {
   if (e.type === 'jump') tone(210, 390, 0.11, 0.06);
   if (e.type === 'land') puff(e.x, -2, 5, FLOUR, 70);
   if (e.type === 'grab') { puff(e.x, e.y, 6, ['#fff6d8', '#ffd98a'], 90); tone(300, 170, 0.1, 0.14, 'triangle'); }
+  if (e.type === 'pop') { puff(e.x, e.y + 14, 8, CRUMB, 110); tone(240, 560, 0.1, 0.13, 'triangle'); }
   if (e.type === 'release') tone(190, 420, 0.09, 0.1, 'triangle');
   if (e.type === 'hot') { puff(e.x, -40, 18, FLOUR, 220); tone(700, 180, 0.35, 0.12, 'sawtooth'); if (mode) shout('Kuumaa!', 700); }
   if (e.type === 'goal') {
