@@ -1,4 +1,4 @@
-import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME, COFFEE } from './game.js?v=4';
+import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME, COFFEE } from './game.js?v=5';
 
 const SIDE = 100, FULL = W + SIDE * 2; // kentän ulkopuolella näkyvät mukien pohjat
 const $ = (id) => document.getElementById(id);

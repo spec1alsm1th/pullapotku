@@ -54,7 +54,6 @@ export class Game {
       return;
     }
     for (const p of this.players) { if (p.ai) this.think(p, dt); this.movePlayer(p, dt); }
-    this.separate();
     if (this.phase === 'goal') {
       this.floatBall(dt);
       this.timer -= dt;
@@ -95,16 +94,6 @@ export class Game {
       if (this.ball.holder === p) this.release();
       p.hot = 0; p.stun = 0.45; p.vx = p.side ? -620 : 620; p.vy = -620;
       this.emit('hot', { x: p.x });
-    }
-  }
-
-  separate() {
-    const [a, b] = this.players, dy = a.y - b.y, sum = (a.r + b.r) * 0.96;
-    const need = Math.sqrt(Math.max(0, sum * sum - dy * dy)), dx = b.x - a.x;
-    if (Math.abs(dx) < need) {
-      const dir = dx >= 0 ? 1 : -1, push = Math.min(5, (need - Math.abs(dx)) / 2);
-      a.x = clamp(a.x - dir * push, a.r * 0.8, W - a.r * 0.8);
-      b.x = clamp(b.x + dir * push, b.r * 0.8, W - b.r * 0.8);
     }
   }
 

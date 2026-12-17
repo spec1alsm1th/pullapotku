@@ -83,4 +83,29 @@ for (const side of [0, 1]) for (const [vx, y] of [[900, -100], [60, -17], [400, 
   }
   assert.equal(g.score[1 - side], 1);
 }
+
+// Pelaajat kulkevat toistensa läpi hidastumatta.
+{
+  const run = (otherX) => {
+    const g = new Game(null, null), [p, o] = g.players;
+    g.phase = 'play'; p.x = 300; o.x = otherX; g.ball.x = 60; g.ball.y = -600;
+    p.input.right = true;
+    for (let t = 0; t < 1; t += DT) g.step();
+    return [p.x, o.x];
+  };
+  const [free] = run(950), [x, other] = run(450);
+  assert.equal(x, free, 'toinen pelaaja hidasti');
+  assert.equal(other, 450, 'toinen pelaaja siirtyi');
+  assert(x > 550, 'pelaaja ei päässyt läpi');
+}
+// Pallo ei jää jumiin eikä sinkoile, vaikka pullat ovat päällekkäin.
+for (const grab of [false, true]) for (let off = -60; off <= 60; off += 10) {
+  const g = new Game(null, null), [p, o] = g.players;
+  g.phase = 'play'; p.x = 500; o.x = 500 + off; p.input.grab = o.input.grab = grab;
+  Object.assign(g.ball, { x: 505, y: -250, vx: 0, vy: 0 });
+  for (let t = 0; t < 4; t += DT) {
+    g.step();
+    assert(Number.isFinite(g.ball.x + g.ball.y) && g.ball.y <= -16.9 && Math.hypot(g.ball.vx, g.ball.vy) < 1400, `pallo sekosi (ero ${off})`);
+  }
+}
 console.log('ok');
