@@ -7,7 +7,7 @@ const play = (a, b, maxSeconds = 1200) => {
   while (g.phase !== 'over' && t < maxSeconds) {
     g.step(); t += DT;
     const { x, y } = g.ball;
-    assert(Number.isFinite(x + y) && x >= 0 && x <= W && y <= 0, `pallo karkasi ${x},${y}`);
+    assert(Number.isFinite(x + y) && (g.phase === 'goal' || g.phase === 'over' || (x >= 0 && x <= W)) && y <= 0, `pallo karkasi ${x},${y}`);
     for (const p of g.players) assert(Number.isFinite(p.x + p.y) && p.y <= 0);
     nudges += g.events.filter((e) => e.type === 'nudge').length;
     g.events.length = 0;
@@ -67,5 +67,20 @@ assert.equal(idle.winner, 1, 'tekoäly ei voita paikallaan olevaa');
     assert(r.popped && r.above, `pallo ei noussut päälle (x ${x})`);
     assert(land(x, true).held, `pallo ei tarttunut pullan päälle (x ${x})`);
   }
+}
+
+// Maalin jälkeen pallo pysyy mukissa myös hidastettuna, vaikka pelaaja on vieressä.
+for (const side of [0, 1]) for (const [vx, y] of [[900, -100], [60, -17], [400, -60]]) {
+  const g = new Game(null, null), dir = side ? 1 : -1;
+  g.phase = 'play'; g.players[side].x = side ? 900 : 100;
+  Object.assign(g.ball, { x: side ? W - 60 : 60, y, vx: vx * dir, vy: 0 });
+  g.step();
+  assert.equal(g.phase, 'goal');
+  while (g.phase === 'goal') {
+    const u = side ? W - g.ball.x : g.ball.x;
+    assert(u >= -45 && u <= 80 && g.ball.y <= -17 && g.ball.y > -138, `pallo karkasi mukista ${u},${g.ball.y}`);
+    g.step(DT * 0.2);
+  }
+  assert.equal(g.score[1 - side], 1);
 }
 console.log('ok');

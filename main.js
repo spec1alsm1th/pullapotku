@@ -1,4 +1,4 @@
-import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME } from './game.js?v=3';
+import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME, COFFEE } from './game.js?v=4';
 
 const SIDE = 100, FULL = W + SIDE * 2; // kentän ulkopuolella näkyvät mukien pohjat
 const $ = (id) => document.getElementById(id);
@@ -7,6 +7,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let touch = matchMedia('(pointer: coarse)').matches;
 let game = new Game('normal', 'normal'); // valikon taustalla pelaa kaksi tekoälyä
 let mode = null, paused = false, shake = 0, bits = [], camX = W / 2;
+let jolt = 0, reveal = 0, zoom = 1; // maalihidastuksen tila
 let view = { w: 1, h: 1, s: 1, under: 60, vw: W };
 
 /* ---------- Koko ja kamera ---------- */
@@ -128,6 +129,15 @@ function puff(x, y, n, colors, speed) {
   }
 }
 const CRUMB = ['#f0ad57', '#c9792f', '#fbe3b5'], BERRY = ['#e5264b', '#ff7a94', '#eef4ff'], FLOUR = ['#eef4ff', '#cfdcf5'];
+const COFFEE_DROPS = ['#6b3d22', '#8a5230', '#4a2815', '#c79a6b'];
+// Kahvi lentää mukin suusta kentälle päin
+function spray(x, y, dir, n, speed) {
+  if (calm) n = Math.ceil(n / 4);
+  for (let i = 0; i < n; i++) {
+    const a = -0.15 - Math.random() * 1.25, v = speed * (0.25 + Math.random());
+    bits.push({ x, y: y - Math.random() * 40, vx: Math.cos(a) * v * dir, vy: Math.sin(a) * v, life: 0.7 + Math.random() * 0.8, r: 2 + Math.random() * 6, c: COFFEE_DROPS[i % 4] });
+  }
+}
 function handle(e) {
   const v = Math.min(1, (e.v || 0) / 900);
   if (e.type === 'hit') { puff(e.x, e.y, 3 + v * 9, CRUMB, 90 + v * 170); tone(170 + v * 160, 90, 0.12, 0.12 + v * 0.2, 'triangle'); if (v > 0.8 && !calm) shake = 5; }
@@ -140,10 +150,14 @@ function handle(e) {
   if (e.type === 'release') tone(190, 420, 0.09, 0.1, 'triangle');
   if (e.type === 'hot') { puff(e.x, -40, 18, FLOUR, 220); tone(700, 180, 0.35, 0.12, 'sawtooth'); if (mode) shout('Kuumaa!', 700); }
   if (e.type === 'goal') {
-    puff(e.x, e.y - 20, 60, BERRY, 340); if (!calm) shake = 12;
-    if (mode) { showScore(); shout('Maali!'); }
-    [392, 523, 659].forEach((f, i) => tone(f, f, 0.22, 0.16, 'triangle', i * 0.1));
+    const left = e.side === 1, mouth = left ? MUG_W : W - MUG_W;
+    spray(mouth, -35, left ? 1 : -1, 80, 560); puff(mouth, -60, 24, BERRY, 260);
+    if (!calm) shake = 12;
+    if (mode) { showScore(); shout('Maali!', 2100); }
+    tone(620, 70, 0.5, 0.25);
+    [392, 523, 659].forEach((f, i) => tone(f, f, 0.22, 0.16, 'triangle', 0.25 + i * 0.13));
   }
+  if (e.type === 'splash') { puff(e.x, e.y, 26, COFFEE_DROPS, 190); tone(330, 110, 0.25, 0.16); }
   if (e.type === 'over') {
     if (!mode) { game = new Game('normal', 'normal'); return; }
     const text = mode === 'two' ? (e.side ? 'Vadelma voitti!' : 'Kaneli voitti!') : (e.side ? 'Hävisit' : 'Voitit!');
@@ -197,6 +211,13 @@ function drawRoom(t, top) {
 
 // Kyljellään oleva kahvimuki: suuaukko kentälle, pohja ja kahva kentän ulkopuolella.
 const MUG_BACK = -72, MOUTH = 19;
+const scoredMug = (side) => reveal > 0.01 && game.lastScorer === 1 - side;
+function coffee(t) {
+  const wave = calm ? 0 : 5 * reveal;
+  ctx.beginPath(); ctx.moveTo(-90, 4);
+  for (let x = -90; x <= 110; x += 8) ctx.lineTo(x, -COFFEE + Math.sin(x * 0.07 + t * 5) * wave);
+  ctx.lineTo(110, 4); ctx.closePath(); ctx.fill();
+}
 function mugBody() {
   const back = -MUG_H - MUG_TILT * 1.6;
   ctx.beginPath(); ctx.moveTo(MUG_W, -MUG_H - 4); ctx.lineTo(MUG_BACK + 24, back);
@@ -207,6 +228,10 @@ function mug(side, front, t) {
   const color = side ? '#d9386c' : '#d98e3f', cy = -(MUG_H + 4) / 2, ry = (MUG_H + 4) / 2;
   ctx.save();
   if (side) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+  if (scoredMug(side) && !calm) {
+    // Muki heilahtaa osumasta
+    ctx.translate(MUG_BACK, 0); ctx.rotate(-Math.abs(Math.sin(jolt * 9)) * Math.exp(-jolt * 4) * 0.09); ctx.translate(-MUG_BACK, 0);
+  }
   if (!front) {
     // Kahva
     ctx.strokeStyle = color; ctx.lineWidth = 15; ctx.lineCap = 'round';
@@ -222,6 +247,12 @@ function mug(side, front, t) {
     ctx.fillStyle = '#6b3d22'; ctx.beginPath(); ctx.ellipse(0, 0, 18, 26, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = '#eef4ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, -24); ctx.bezierCurveTo(-12, -8, 12, 8, 0, 24); ctx.stroke();
     ctx.restore();
+    if (scoredMug(side)) {
+      // Kylki avautuu läpileikkaukseksi, jotta mukiin jäänyt karpalo näkyy
+      ctx.save(); mugBody(); ctx.closePath(); ctx.clip();
+      ctx.globalAlpha = reveal; ctx.fillStyle = '#26324f'; ctx.fillRect(MUG_BACK + 9, -MUG_H - 4, 200, MUG_H - 4);
+      ctx.fillStyle = '#6b3d22'; coffee(t); ctx.restore();
+    }
     // Suuaukko, kahvi sen pohjalla ja läikkynyt lammikko
     ctx.beginPath(); ctx.ellipse(MUG_W, cy, MOUTH, ry, 0, 0, 7); ctx.fillStyle = '#26324f'; ctx.fill();
     ctx.save(); ctx.clip(); ctx.fillStyle = '#6b3d22'; ctx.fillRect(MUG_W - 30, -36, 60, 40); ctx.restore();
@@ -237,7 +268,10 @@ function mug(side, front, t) {
   } else {
     // Läpikuultava kylki pitää mukiin menneen pullan ja pallon näkyvissä
     mugBody(); ctx.ellipse(MUG_W, cy, MOUTH, ry, 0, Math.PI / 2, -Math.PI / 2, false); ctx.closePath();
-    ctx.globalAlpha = 0.45; ctx.fillStyle = '#eef4ff'; ctx.fill(); ctx.globalAlpha = 1;
+    const open = scoredMug(side) ? reveal : 0;
+    ctx.globalAlpha = 0.45 * (1 - open * 0.85); ctx.fillStyle = '#eef4ff'; ctx.fill();
+    if (open) { ctx.save(); ctx.clip(); ctx.globalAlpha = open * 0.6; ctx.fillStyle = '#7d4a2b'; coffee(t + 0.4); ctx.restore(); }
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = color; ctx.lineWidth = 9;
     ctx.beginPath(); ctx.ellipse(MUG_W, cy, MOUTH, ry, 0, 0, 7); ctx.stroke();
   }
@@ -298,43 +332,66 @@ function berry(b) {
   ctx.restore();
 }
 
-function draw(t, dt) {
+function draw(t, dt, simDt) {
   const { s, dpr, vw, h, under } = view, b = game.ball, me = game.players[0];
   let want = W / 2;
   if (vw < FULL) want = Math.max(vw / 2 - SIDE, Math.min(W + SIDE - vw / 2, mode && mode !== 'two' ? b.x * 0.6 + me.x * 0.4 : b.x));
+  const goal = game.phase === 'goal', gx = game.lastScorer === 1 ? -90 : W + 90;
+  if (goal && vw < FULL) want = Math.max(vw / 2 - SIDE, Math.min(W + SIDE - vw / 2, gx));
+  const ease = 1 - Math.exp(-5 * dt), close = goal && game.timer > 0.45;
+  zoom += ((close && !calm ? 1.5 : 1) - zoom) * ease;
+  reveal = goal ? reveal + (1 - reveal) * (1 - Math.exp(-9 * dt)) : 0;
+  jolt = goal ? jolt + simDt : 0;
   camX += (want - camX) * (1 - Math.exp(-6 * dt));
   shake *= Math.exp(-9 * dt);
   const left = camX - vw / 2, base = h / s - under;
   ctx.setTransform(dpr * s, 0, 0, dpr * s, (-left + (Math.random() - 0.5) * shake) * s * dpr, (base + (Math.random() - 0.5) * shake) * s * dpr);
+  ctx.translate(gx, -50); ctx.scale(zoom, zoom); ctx.translate(-gx, 50);
   drawRoom(t, -base - 20);
+  if (reveal) {
+    // Himmennetty keittiö ja paineaalto mukin suulta
+    ctx.fillStyle = `rgba(8,14,32,${0.5 * reveal * Math.min(1, game.timer * 2)})`; ctx.fillRect(-900, -2200, W + 1800, 3200);
+    const ring = 30 + jolt * 620, mx = game.lastScorer === 1 ? MUG_W : W - MUG_W;
+    ctx.strokeStyle = `rgba(255,240,184,${Math.max(0, 0.8 - jolt * 1.7)})`; ctx.lineWidth = 12 * Math.max(0.1, 1 - jolt * 1.7);
+    ctx.beginPath(); ctx.arc(mx, -60, ring, 0, 7); ctx.stroke();
+  }
   mug(0, false, t); mug(1, false, t);
   for (const p of game.players) bun(p, t);
   berry(b);
   mug(0, true, t); mug(1, true, t);
-  bits = bits.filter((q) => (q.life -= dt) > 0);
+  bits = bits.filter((q) => (q.life -= simDt) > 0);
   for (const q of bits) {
-    q.vy += 900 * dt; q.x += q.vx * dt; q.y = Math.min(-2, q.y + q.vy * dt);
+    q.vy += 900 * simDt; q.x += q.vx * simDt; q.y = Math.min(-2, q.y + q.vy * simDt);
     ctx.globalAlpha = Math.min(1, q.life * 2.5); ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
   // Nuoli, kun pallo on näkymän ulkopuolella
   const px = Math.max(left + 24, Math.min(left + vw - 24, b.x)), py = Math.max(-base + 24, b.y);
-  if (Math.abs(px - b.x) > 35 || py - b.y > 35) {
+  if (!goal && zoom < 1.05 && (Math.abs(px - b.x) > 35 || py - b.y > 35)) {
     ctx.save(); ctx.translate(px, py); ctx.rotate(Math.atan2(b.y - py, b.x - px));
     ctx.fillStyle = '#e5264b'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -13); ctx.lineTo(-10, 13); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
 }
 
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, slowFor = 0;
+// Maalin jälkeen aika kulkee hetken viidesosavauhtia ja kiihtyy sitten takaisin normaaliksi.
+function pace(dt) {
+  if (game.phase !== 'goal') { slowFor = 0; return 1; }
+  slowFor += dt;
+  return 0.2 + 0.8 * Math.max(0, Math.min(1, (slowFor - 1.2) / 0.6));
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let simDt = 0;
   if (!paused) {
     applyInput(); acc += dt;
-    while (acc >= DT) { game.step(); acc -= DT; }
+    const speed = pace(dt); simDt = dt * speed;
+    // Askel lyhenee hidastuksessa, joten liike pysyy sulavana.
+    while (acc >= DT) { game.step(DT * speed); acc -= DT; }
     for (const e of game.events.splice(0)) handle(e);
   }
-  draw(now / 1000, paused ? 0 : dt);
+  draw(now / 1000, paused ? 0 : dt, simDt);
   requestAnimationFrame(frame);
 }
 showSound(); resize(); requestAnimationFrame(frame);

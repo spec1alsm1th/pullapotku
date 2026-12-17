@@ -4,6 +4,7 @@ export const MUG_W = 80, MUG_H = 138, MUG_TILT = 12, WIN = 5, HOT_TIME = 2.5;
 // Napattu pallo kulkee pullan kaarta pitkin. Kulma 0 = oikea reuna, PI = vasen reuna.
 const HOLD_R = BASE_R + BALL_R, HOLD_MIN = Math.asin(BALL_R / HOLD_R), ROLL = 1.5;
 export const DT = 1 / 120;
+export const COFFEE = 32; // kahvin pinta mukissa
 
 export const LEVELS = {
   easy:   { speed: 0.66, think: 0.30, error: 75, jump: 0.45, grab: 0.1 },
@@ -45,8 +46,7 @@ export class Game {
     this.still = 0;
   }
 
-  step() {
-    const dt = DT;
+  step(dt = DT) {
     if (this.phase === 'over') return;
     if (this.phase === 'ready') {
       this.timer -= dt;
@@ -55,8 +55,8 @@ export class Game {
     }
     for (const p of this.players) { if (p.ai) this.think(p, dt); this.movePlayer(p, dt); }
     this.separate();
-    this.moveBall(dt);
     if (this.phase === 'goal') {
+      this.floatBall(dt);
       this.timer -= dt;
       if (this.timer <= 0) {
         if (this.winner >= 0) { this.phase = 'over'; this.emit('over', { side: this.winner }); }
@@ -64,6 +64,7 @@ export class Game {
       }
       return;
     }
+    this.moveBall(dt);
     this.checkGoal();
   }
 
@@ -128,6 +129,25 @@ export class Game {
     // Varmistus: jos pallo jumittaa, pöytää tönäistään.
     this.still = sp < 25 ? this.still + dt : 0;
     if (this.still > 5) { this.still = 0; b.vy = -620; b.vx = b.x < W / 2 ? 170 : -170; this.emit('nudge'); }
+  }
+
+  // Maalin jälkeen pallo jää mukiin kellumaan kahviin, eikä kukaan voi potkaista sitä ulos.
+  floatBall(dt) {
+    const b = this.ball, dir = this.lastScorer === 1 ? 1 : -1, x0 = dir > 0 ? 0 : W;
+    let u = (b.x - x0) * dir, vu = b.vx * dir;
+    if (b.y > -COFFEE - 4) {
+      if (!b.wet) { b.wet = true; this.emit('splash', { x: b.x, y: -COFFEE }); }
+      b.vy += (-COFFEE - b.y) * 130 * dt;
+      b.vy *= Math.exp(-3.5 * dt);
+      vu *= Math.exp(-2.5 * dt);
+    } else b.vy += 1150 * dt;
+    u += vu * dt; b.y += b.vy * dt;
+    if (u < -44) { u = -44; vu = Math.abs(vu) * 0.4; }
+    if (u > MUG_W - BALL_R - 4) { u = MUG_W - BALL_R - 4; vu = -Math.abs(vu) * 0.4; }
+    if (b.y < -MUG_H + BALL_R + 8) { b.y = -MUG_H + BALL_R + 8; b.vy = Math.abs(b.vy) * 0.4; }
+    if (b.y > -BALL_R) { b.y = -BALL_R; b.vy = -Math.abs(b.vy) * 0.4; }
+    b.x = x0 + u * dir; b.vx = vu * dir;
+    b.rot += (b.vx / BALL_R) * dt * 0.7;
   }
 
   carryBall(dt) {
@@ -242,6 +262,9 @@ export class Game {
     const scorer = b.x < MUG_W - BALL_R ? 1 : b.x > W - MUG_W + BALL_R ? 0 : -1;
     if (scorer < 0) return;
     this.release();
+    b.under = null; b.wet = false;
+    const into = scorer === 1 ? -1 : 1; // vauhtia mukin perälle päin
+    b.vx = into * clamp(b.vx * into, 190, 520);
     this.score[scorer]++;
     this.lastScorer = scorer;
     this.phase = 'goal';
