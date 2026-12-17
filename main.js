@@ -1,11 +1,16 @@
-import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME, COFFEE } from './game.js?v=5';
+import { Game, DT, W, BALL_R, BASE_R, MUG_W, MUG_H, MUG_TILT, HOT_TIME, COFFEE } from './game.js?v=6';
+import { nets, stepNets, drawStadium, drawFootball, drawCard } from './stadium.js?v=6';
 
 const SIDE = 100, FULL = W + SIDE * 2; // kentän ulkopuolella näkyvät mukien pohjat
 const $ = (id) => document.getElementById(id);
 const canvas = $('c'), ctx = canvas.getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let touch = matchMedia('(pointer: coarse)').matches;
-let game = new Game('normal', 'normal'); // valikon taustalla pelaa kaksi tekoälyä
+let theme = 'kitchen';
+try { if (localStorage.getItem('pullapotku-theme') === 'stadium') theme = 'stadium'; } catch {}
+const stadium = () => theme === 'stadium';
+function newGame(a, b) { const g = new Game(a, b); g.net = stadium(); return g; }
+let game = newGame('normal', 'normal'); // valikon taustalla pelaa kaksi tekoälyä
 let mode = null, paused = false, shake = 0, bits = [], camX = W / 2;
 let jolt = 0, reveal = 0, zoom = 1; // maalihidastuksen tila
 let view = { w: 1, h: 1, s: 1, under: 60, vw: W };
@@ -86,19 +91,30 @@ function tone(from, to, len, vol, type = 'sine', delay = 0) {
 }
 
 /* ---------- Pelin kulku ---------- */
+const SUB = { kitchen: 'Karpalo mukiin. Viisi maalia voittaa.', stadium: 'Pallo verkkoon. Viisi maalia voittaa.' };
+const WARN = { kitchen: 'Älä jää omaan mukiisi, siellä on kuumaa kahvia.', stadium: 'Älä jää omaan maaliisi, tai tuomari viheltää sinut ulos.' };
+function setTheme(name) {
+  theme = name; game.net = stadium(); bits = [];
+  for (const b of document.querySelectorAll('[data-theme]')) b.setAttribute('aria-pressed', b.dataset.theme === name);
+  $('warn').textContent = WARN[name];
+  if (!mode) $('sub').textContent = SUB[name];
+  try { localStorage.setItem('pullapotku-theme', name); } catch {}
+}
+for (const b of document.querySelectorAll('[data-theme]')) b.onclick = () => setTheme(b.dataset.theme);
 let shoutTimer;
 function shout(text, ms = 1300) {
   $('shout').textContent = text; $('shout').classList.add('on');
   clearTimeout(shoutTimer); shoutTimer = setTimeout(() => $('shout').classList.remove('on'), ms);
 }
 function panel(title, sub, inGame, canResume = true) {
+  $('shout').classList.remove('on');
   $('title').textContent = title; $('sub').textContent = sub;
-  $('start').hidden = inGame; $('paused').hidden = !inGame; $('resume').hidden = !canResume;
+  $('start').hidden = $('themes').hidden = inGame; $('paused').hidden = !inGame; $('resume').hidden = !canResume;
   document.body.classList.remove('playing'); pad.hidden = true;
 }
 function start(m) {
   mode = m; paused = false; bits = [];
-  game = new Game(null, m === 'two' ? null : m);
+  game = newGame(null, m === 'two' ? null : m);
   document.activeElement?.blur(); keys.clear(); fingers.clear();
   wake(); document.body.classList.add('playing');
   $('hud').hidden = false; pad.hidden = !touch; camX = W / 2; showScore();
@@ -110,8 +126,8 @@ function setPaused(on) {
   else { document.body.classList.add('playing'); pad.hidden = !touch; document.activeElement?.blur(); }
 }
 function toMenu() {
-  mode = null; paused = false; game = new Game('normal', 'normal');
-  $('hud').hidden = true; panel('Pullapotku', 'Karpalo mukiin. Viisi maalia voittaa.', false);
+  mode = null; paused = false; game = newGame('normal', 'normal');
+  $('hud').hidden = true; panel('Pullapotku', SUB[theme], false);
 }
 function showScore() { $('s0').textContent = game.score[0]; $('s1').textContent = game.score[1]; }
 for (const b of document.querySelectorAll('[data-level]')) b.onclick = () => start(b.dataset.level);
@@ -129,6 +145,17 @@ function puff(x, y, n, colors, speed) {
   }
 }
 const CRUMB = ['#f0ad57', '#c9792f', '#fbe3b5'], BERRY = ['#e5264b', '#ff7a94', '#eef4ff'], FLOUR = ['#eef4ff', '#cfdcf5'];
+const GRASS = ['#1f7a39', '#4cc26b', '#2f9a4c'], CONFETTI = ['#f0ad57', '#ff7fa6', '#ffd23f', '#ffffff', '#6fd3ff'];
+// Yleisön kohahdus: suodatettua kohinaa
+function cheer() {
+  if (!sound || !ac || !mode) return;
+  const t = ac.currentTime, len = 2.4, buf = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(1100, t + 0.5);
+  g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.28, t + 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  s.connect(f).connect(g).connect(ac.destination); s.start(t);
+}
 const COFFEE_DROPS = ['#6b3d22', '#8a5230', '#4a2815', '#c79a6b'];
 // Kahvi lentää mukin suusta kentälle päin
 function spray(x, y, dir, n, speed) {
@@ -142,24 +169,29 @@ function handle(e) {
   const v = Math.min(1, (e.v || 0) / 900);
   if (e.type === 'hit') { puff(e.x, e.y, 3 + v * 9, CRUMB, 90 + v * 170); tone(170 + v * 160, 90, 0.12, 0.12 + v * 0.2, 'triangle'); if (v > 0.8 && !calm) shake = 5; }
   if (e.type === 'bounce') tone(240, 150, 0.07, 0.07 + v * 0.1);
-  if (e.type === 'clink') { tone(1500, 1250, 0.25, 0.08 + v * 0.1); tone(2300, 2200, 0.18, 0.04); }
+  if (e.type === 'clink' && stadium()) { nets[e.x < W / 2 ? 0 : 1].bump(e.x, 120 + v * 420); tone(420, 260, 0.14, 0.08 + v * 0.1, 'triangle'); }
+  else if (e.type === 'clink') { tone(1500, 1250, 0.25, 0.08 + v * 0.1); tone(2300, 2200, 0.18, 0.04); }
   if (e.type === 'jump') tone(210, 390, 0.11, 0.06);
-  if (e.type === 'land') puff(e.x, -2, 5, FLOUR, 70);
+  if (e.type === 'land') puff(e.x, -2, 5, stadium() ? GRASS : FLOUR, 70);
   if (e.type === 'grab') { puff(e.x, e.y, 6, ['#fff6d8', '#ffd98a'], 90); tone(300, 170, 0.1, 0.14, 'triangle'); }
   if (e.type === 'pop') { puff(e.x, e.y + 14, 8, CRUMB, 110); tone(240, 560, 0.1, 0.13, 'triangle'); }
   if (e.type === 'release') tone(190, 420, 0.09, 0.1, 'triangle');
-  if (e.type === 'hot') { puff(e.x, -40, 18, FLOUR, 220); tone(700, 180, 0.35, 0.12, 'sawtooth'); if (mode) shout('Kuumaa!', 700); }
+  if (e.type === 'hot' && stadium()) { puff(e.x, -10, 14, GRASS, 220); tone(2100, 2000, 0.16, 0.12, 'square'); tone(2100, 1900, 0.35, 0.12, 'square', 0.2); if (mode) shout('Ulos maalista!', 800); }
+  else if (e.type === 'hot') { puff(e.x, -40, 18, FLOUR, 220); tone(700, 180, 0.35, 0.12, 'sawtooth'); if (mode) shout('Kuumaa!', 700); }
   if (e.type === 'goal') {
     const left = e.side === 1, mouth = left ? MUG_W : W - MUG_W;
-    spray(mouth, -35, left ? 1 : -1, 80, 560); puff(mouth, -60, 24, BERRY, 260);
+    if (stadium()) {
+      for (let k = 0; k < 5; k++) puff(mouth + (left ? 1 : -1) * k * 70, -230 - (k % 2) * 60, 16, CONFETTI, 230);
+      cheer();
+    } else { spray(mouth, -35, left ? 1 : -1, 80, 560); puff(mouth, -60, 24, BERRY, 260); }
     if (!calm) shake = 12;
     if (mode) { showScore(); shout('Maali!', 2100); }
-    tone(620, 70, 0.5, 0.25);
+    if (stadium()) tone(190, 60, 0.35, 0.25, 'triangle'); else tone(620, 70, 0.5, 0.25);
     [392, 523, 659].forEach((f, i) => tone(f, f, 0.22, 0.16, 'triangle', 0.25 + i * 0.13));
   }
   if (e.type === 'splash') { puff(e.x, e.y, 26, COFFEE_DROPS, 190); tone(330, 110, 0.25, 0.16); }
   if (e.type === 'over') {
-    if (!mode) { game = new Game('normal', 'normal'); return; }
+    if (!mode) { game = newGame('normal', 'normal'); return; }
     const text = mode === 'two' ? (e.side ? 'Vadelma voitti!' : 'Kaneli voitti!') : (e.side ? 'Hävisit' : 'Voitit!');
     panel(text, `Lopputulos ${game.score.join(' - ')}`, true, false); $('again').focus();
   }
@@ -347,18 +379,21 @@ function draw(t, dt, simDt) {
   const left = camX - vw / 2, base = h / s - under;
   ctx.setTransform(dpr * s, 0, 0, dpr * s, (-left + (Math.random() - 0.5) * shake) * s * dpr, (base + (Math.random() - 0.5) * shake) * s * dpr);
   ctx.translate(gx, -50); ctx.scale(zoom, zoom); ctx.translate(-gx, 50);
-  drawRoom(t, -base - 20);
-  if (reveal) {
+  if (stadium()) drawStadium(ctx, t, -base - 20, game, reveal, left - 60, left + vw + 60, calm);
+  else drawRoom(t, -base - 20);
+  if (reveal && !stadium()) {
     // Himmennetty keittiö ja paineaalto mukin suulta
     ctx.fillStyle = `rgba(8,14,32,${0.5 * reveal * Math.min(1, game.timer * 2)})`; ctx.fillRect(-900, -2200, W + 1800, 3200);
     const ring = 30 + jolt * 620, mx = game.lastScorer === 1 ? MUG_W : W - MUG_W;
     ctx.strokeStyle = `rgba(255,240,184,${Math.max(0, 0.8 - jolt * 1.7)})`; ctx.lineWidth = 12 * Math.max(0.1, 1 - jolt * 1.7);
     ctx.beginPath(); ctx.arc(mx, -60, ring, 0, 7); ctx.stroke();
   }
-  mug(0, false, t); mug(1, false, t);
+  const goals = (front) => { for (const d of [0, 1]) if (stadium()) nets[d].draw(ctx, front); else mug(d, front, t); };
+  goals(false);
   for (const p of game.players) bun(p, t);
-  berry(b);
-  mug(0, true, t); mug(1, true, t);
+  if (stadium()) drawFootball(ctx, b); else berry(b);
+  goals(true);
+  if (stadium()) for (const p of game.players) drawCard(ctx, p, p.hot / HOT_TIME);
   bits = bits.filter((q) => (q.life -= simDt) > 0);
   for (const q of bits) {
     q.vy += 900 * simDt; q.x += q.vx * simDt; q.y = Math.min(-2, q.y + q.vy * simDt);
@@ -390,8 +425,9 @@ function frame(now) {
     // Askel lyhenee hidastuksessa, joten liike pysyy sulavana.
     while (acc >= DT) { game.step(DT * speed); acc -= DT; }
     for (const e of game.events.splice(0)) handle(e);
+    if (stadium()) stepNets(simDt, game);
   }
   draw(now / 1000, paused ? 0 : dt, simDt);
   requestAnimationFrame(frame);
 }
-showSound(); resize(); requestAnimationFrame(frame);
+setTheme(theme); showSound(); resize(); requestAnimationFrame(frame);

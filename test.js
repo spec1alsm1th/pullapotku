@@ -108,4 +108,21 @@ for (const grab of [false, true]) for (let off = -60; off <= 60; off += 10) {
     assert(Number.isFinite(g.ball.x + g.ball.y) && g.ball.y <= -16.9 && Math.hypot(g.ball.vx, g.ball.vy) < 1400, `pallo sekosi (ero ${off})`);
   }
 }
+
+// Stadionilla pallo painaa verkkoa ulospäin, mutta jää maaliin.
+for (const side of [0, 1]) for (const [vx, y] of [[900, -100], [60, -17], [500, -60], [800, -125]]) {
+  const g = new Game(null, null), dir = side ? 1 : -1;
+  g.net = true; g.phase = 'play'; g.players[side].x = side ? 900 : 100;
+  Object.assign(g.ball, { x: side ? W - 60 : 60, y, vx: vx * dir, vy: 0 });
+  g.step();
+  assert.equal(g.phase, 'goal');
+  let deep = 99, u;
+  while (g.phase === 'goal') {
+    u = side ? W - g.ball.x : g.ball.x; deep = Math.min(deep, u);
+    assert(u > -95 && u <= 60 && g.ball.y <= -17 && g.ball.y > -175, `pallo karkasi verkosta ${u},${g.ball.y}`);
+    g.step(DT * 0.2);
+  }
+  console.log('verkko', side, vx, y, 'syvimmillään', deep.toFixed(0), 'lopuksi', u.toFixed(0));
+  assert(deep < (vx > 400 ? -15 : 10), 'verkko ei pullistunut');
+}
 console.log('ok');

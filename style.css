@@ -27,6 +27,9 @@ button:focus-visible { outline: 3px solid var(--crust); outline-offset: 3px; }
   padding: 24px; border-radius: 26px; background: #0d1730e8; text-align: center; }
 h1 { font-size: clamp(38px, 10vw, 60px); line-height: 1; letter-spacing: -.03em; color: var(--crust); }
 #sub { margin: 8px 0 18px; font-size: 17px; }
+#themes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 16px; background: #2b3d66; }
+#themes button { min-height: 44px; padding: 6px; border-radius: 12px; background: none; }
+#themes button[aria-pressed=true] { background: var(--snow); color: var(--ink); }
 #start, #paused { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 #start button, #paused button { padding-inline: 6px; }
 .wide { grid-column: 1 / -1; }

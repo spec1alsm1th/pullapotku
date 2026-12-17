@@ -4,6 +4,7 @@ export const MUG_W = 80, MUG_H = 138, MUG_TILT = 12, WIN = 5, HOT_TIME = 2.5;
 // Napattu pallo kulkee pullan kaarta pitkin. Kulma 0 = oikea reuna, PI = vasen reuna.
 const HOLD_R = BASE_R + BALL_R, HOLD_MIN = Math.asin(BALL_R / HOLD_R), ROLL = 1.5;
 export const DT = 1 / 120;
+export const NET_BACK = 40, NET_TOP = MUG_H + MUG_TILT; // stadionin maaliverkon mitat
 export const COFFEE = 32; // kahvin pinta mukissa
 
 export const LEVELS = {
@@ -30,6 +31,7 @@ export class Game {
     this.players[1].ai = levelB && LEVELS[levelB];
     this.phase = 'ready'; // ready | play | goal | over
     this.winner = -1;
+    this.net = false; // true = pallo jää verkkoon, false = pallo jää kahviin
     this.kickoff(Math.random() < 0.5 ? 0 : 1);
   }
 
@@ -55,7 +57,7 @@ export class Game {
     }
     for (const p of this.players) { if (p.ai) this.think(p, dt); this.movePlayer(p, dt); }
     if (this.phase === 'goal') {
-      this.floatBall(dt);
+      if (this.net) this.netBall(dt); else this.floatBall(dt);
       this.timer -= dt;
       if (this.timer <= 0) {
         if (this.winner >= 0) { this.phase = 'over'; this.emit('over', { side: this.winner }); }
@@ -135,6 +137,26 @@ export class Game {
     if (u > MUG_W - BALL_R - 4) { u = MUG_W - BALL_R - 4; vu = -Math.abs(vu) * 0.4; }
     if (b.y < -MUG_H + BALL_R + 8) { b.y = -MUG_H + BALL_R + 8; b.vy = Math.abs(b.vy) * 0.4; }
     if (b.y > -BALL_R) { b.y = -BALL_R; b.vy = -Math.abs(b.vy) * 0.4; }
+    b.x = x0 + u * dir; b.vx = vu * dir;
+    b.rot += (b.vx / BALL_R) * dt * 0.7;
+  }
+
+  // Verkko antaa periksi kuin jousi ja syö vauhdin, joten pallo putoaa maalin pohjalle.
+  netBall(dt) {
+    const b = this.ball, dir = this.lastScorer === 1 ? 1 : -1, x0 = dir > 0 ? 0 : W;
+    let u = (b.x - x0) * dir, vu = b.vx * dir;
+    b.vy += 1150 * dt;
+    const back = -NET_BACK * (1 + clamp(b.y / NET_TOP, -1, 0)) + BALL_R - u;
+    if (back > 0) {
+      vu += back * 72 * dt;
+      vu *= Math.exp(-(vu > 0 ? 10 : 1.5) * dt);
+      b.vy *= Math.exp(-5 * dt);
+    }
+    const roof = -MUG_H + BALL_R - b.y;
+    if (roof > 0) { b.vy += roof * 160 * dt; b.vy *= Math.exp(-4 * dt); }
+    u += vu * dt; b.y += b.vy * dt;
+    if (u > MUG_W - BALL_R - 4) { u = MUG_W - BALL_R - 4; vu = -Math.abs(vu) * 0.3; }
+    if (b.y > -BALL_R) { b.y = -BALL_R; b.vy = b.vy > 60 ? -b.vy * 0.45 : 0; vu *= Math.exp(-2 * dt); }
     b.x = x0 + u * dir; b.vx = vu * dir;
     b.rot += (b.vx / BALL_R) * dt * 0.7;
   }
@@ -240,7 +262,7 @@ export class Game {
     b.x += nx * depth; b.y += ny * depth;
     if (rel < 0) {
       b.vx -= 1.6 * rel * nx; b.vy -= 1.6 * rel * ny;
-      if (rel < -120) this.emit('clink', { v: -rel });
+      if (rel < -120) this.emit('clink', { v: -rel, x: b.x });
     }
     return true;
   }
@@ -253,7 +275,7 @@ export class Game {
     this.release();
     b.under = null; b.wet = false;
     const into = scorer === 1 ? -1 : 1; // vauhtia mukin perälle päin
-    b.vx = into * clamp(b.vx * into, 190, 520);
+    b.vx = into * clamp(b.vx * into, this.net ? 330 : 190, 560);
     this.score[scorer]++;
     this.lastScorer = scorer;
     this.phase = 'goal';
